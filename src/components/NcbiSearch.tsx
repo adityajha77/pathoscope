@@ -2,16 +2,13 @@ import React, { useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Search } from "lucide-react";
-import { searchNcbiPathogens } from "@/lib/ncbi";
+import { searchNcbiPathogens, NcbiSearchResult } from "@/lib/ncbi"; // Import NcbiSearchResult from lib
 
-interface NcbiSearchResult {
-  id: string;
-  name: string;
-  description: string;
-  // Add other relevant fields like pathogen, collection location, mutations, etc.
+interface NcbiSearchProps {
+  onSearch?: (searchTerm: string, resultId?: string) => void;
 }
 
-const NcbiSearch = () => {
+const NcbiSearch: React.FC<NcbiSearchProps> = ({ onSearch }) => {
   const [searchTerm, setSearchTerm] = useState("");
   const [searchResults, setSearchResults] = useState<NcbiSearchResult[]>([]);
   const [loading, setLoading] = useState(false);
@@ -29,6 +26,9 @@ const NcbiSearch = () => {
     try {
       const results = await searchNcbiPathogens(searchTerm);
       setSearchResults(results);
+      if (onSearch) {
+        onSearch(searchTerm);
+      }
     } catch (err) {
       console.error("Error searching NCBI:", err);
       setError("Failed to fetch search results. Please try again.");
@@ -64,10 +64,15 @@ const NcbiSearch = () => {
         <div className="mt-4 space-y-3 max-h-96 overflow-y-auto p-2 rounded-lg bg-card/50 backdrop-blur-sm border border-border">
           <h4 className="font-semibold text-lg">Search Results:</h4>
           {searchResults.map((result) => (
-            <div key={result.id} className="p-3 rounded-md bg-background/50 border border-primary/20">
-              <p className="font-medium text-primary">{result.name}</p>
-              <p className="text-sm text-muted-foreground">{result.description}</p>
-              {/* Add more details here based on NcbiSearchResult interface */}
+            <div
+              key={result.id}
+              className="p-3 rounded-md bg-background/50 border border-primary/20 cursor-pointer hover:bg-primary/10 transition-colors"
+              onClick={() => onSearch && onSearch(result.accession, result.id)}
+            >
+              <p className="font-medium text-primary">{result.title}</p>
+              <p className="text-sm text-muted-foreground">Accession: {result.accession}</p>
+              <p className="text-sm text-muted-foreground">Organism: {result.organism}</p>
+              <p className="text-sm text-muted-foreground">Length: {result.length} bp</p>
             </div>
           ))}
         </div>

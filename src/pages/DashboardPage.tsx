@@ -18,6 +18,8 @@ const DashboardPage = () => {
           <div className="flex gap-4">
             <Link to="/" className="text-primary hover:text-primary transition-colors">Dashboard</Link>
             <Link to="/search" className="text-muted-foreground hover:text-primary transition-colors">Search NCBI</Link>
+            <Link to="/public-health" className="text-muted-foreground hover:text-primary transition-colors">Public Health</Link>
+            <Link to="/virus-bacteria-search" className="text-muted-foreground hover:text-primary transition-colors">Virus/Bacteria</Link>
             <Link to="/about" className="text-muted-foreground hover:text-primary transition-colors">About</Link>
           </div>
         </div>

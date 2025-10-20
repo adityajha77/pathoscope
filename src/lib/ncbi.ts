@@ -1,6 +1,7 @@
 // src/lib/ncbi.ts
 
 const NCBI_API_KEY = "d04630666325386b9440cb4bd7019ae39107"; // Provided by the user
+const EUTILS_BASE_URL = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils";
 
 interface NcbiVariant {
   name: string;
@@ -9,11 +10,13 @@ interface NcbiVariant {
   color: string; // e.g., "destructive", "secondary", "primary"
 }
 
-interface NcbiSearchResult {
+export interface NcbiSearchResult {
   id: string;
-  name: string;
-  description: string;
-  // Add other relevant fields like pathogen, collection location, mutations, etc.
+  accession: string;
+  title: string;
+  organism: string;
+  length: number;
+  // Add other relevant fields as needed from ESummary
 }
 
 /**
@@ -44,33 +47,43 @@ export async function getEmergingVariants(): Promise<NcbiVariant[]> {
 }
 
 export async function searchNcbiPathogens(query: string): Promise<NcbiSearchResult[]> {
-  // In a real scenario, this would involve making requests to NCBI's E-utilities
-  // (e.g., ESearch for "nuccore" database, then EFetch for details).
-  // The query would be sanitized and used to build the ESearch URL.
+  try {
+    // Step 1: Use ESearch to find relevant UIDs (Unique Identifiers)
+    const esearchUrl = `${EUTILS_BASE_URL}/esearch.fcgi?db=nuccore&term=${encodeURIComponent(query)}&retmode=json&api_key=${NCBI_API_KEY}`;
+    const esearchResponse = await fetch(esearchUrl);
+    const esearchData = await esearchResponse.json();
 
-  // For now, return mock data based on the query.
-  return new Promise((resolve) => {
-    setTimeout(() => {
-      const mockResults: NcbiSearchResult[] = [
-        { id: "NC_045512", name: "SARS-CoV-2, complete genome", description: "Pathogen: SARS-CoV-2, Collection Location: Wuhan, China, Sequence retrieval: Yes, Reference genome & genes: Spike, N, Mutation calling: L452R, P681R, Basic annotation: Gene -> Effect mapping" },
-        { id: "MT007261", name: "SARS-CoV-2 isolate Wuhan-Hu-1, Spike glycoprotein gene", description: "Pathogen: SARS-CoV-2, Gene: Spike, Effect mapping: Receptor binding, Sequence retrieval: Yes" },
-        { id: "MN908947", name: "SARS-CoV-2 isolate Wuhan-Hu-1, nucleocapsid protein gene", description: "Pathogen: SARS-CoV-2, Gene: N, Effect mapping: RNA binding, Sequence retrieval: Yes" },
-        { id: "L452R_mutation", name: "SARS-CoV-2 L452R mutation", description: "Pathogen: SARS-CoV-2, Mutation: L452R, Gene: Spike, Effect: Increased transmissibility, Mutation calling: Yes" },
-        { id: "P681R_mutation", name: "SARS-CoV-2 P681R mutation", description: "Pathogen: SARS-CoV-2, Mutation: P681R, Gene: Spike, Effect: Enhanced cleavage, Mutation calling: Yes" },
-        { id: "NC_000913", name: "Escherichia coli K-12 substr. MG1655, complete genome", description: "Pathogen: Escherichia coli, Collection Location: Lab strain, Sequence retrieval: Yes, Reference genome & genes: All genes, Basic annotation: Gene -> Function mapping" },
-        { id: "NC_004350", name: "Mycobacterium tuberculosis H37Rv, complete genome", description: "Pathogen: Mycobacterium tuberculosis, Collection Location: Human, Sequence retrieval: Yes, Reference genome & genes: All genes, Basic annotation: Gene -> Function mapping" },
-        { id: "NC_001477", name: "Influenza A virus (A/H1N1/2009), complete genome", description: "Pathogen: Influenza A virus, Collection Location: Global, Sequence retrieval: Yes, Reference genome & genes: HA, NA, M, Basic annotation: Gene -> Effect mapping" },
-      ];
+    if (!esearchData.esearchresult || !esearchData.esearchresult.idlist || esearchData.esearchresult.idlist.length === 0) {
+      return [];
+    }
 
-      const filteredResults = mockResults.filter(
-        (result) =>
-          result.name.toLowerCase().includes(query.toLowerCase()) ||
-          result.description.toLowerCase().includes(query.toLowerCase())
-      );
+    const idList = esearchData.esearchresult.idlist.join(',');
 
-      resolve(filteredResults);
-    }, 800);
-  });
+    // Step 2: Use ESummary to get detailed summaries for the UIDs
+    const esummaryUrl = `${EUTILS_BASE_URL}/esummary.fcgi?db=nuccore&id=${idList}&retmode=json&api_key=${NCBI_API_KEY}`;
+    const esummaryResponse = await fetch(esummaryUrl);
+    const esummaryData = await esummaryResponse.json();
+
+    const results: NcbiSearchResult[] = [];
+    if (esummaryData.result && esummaryData.result.uids) {
+      for (const uid of esummaryData.result.uids) {
+        const doc = esummaryData.result[uid];
+        if (doc) {
+          results.push({
+            id: uid,
+            accession: doc.accessionversion || 'N/A',
+            title: doc.title || 'No title',
+            organism: doc.organism || 'Unknown organism',
+            length: doc.slen || 0,
+          });
+        }
+      }
+    }
+    return results;
+  } catch (error) {
+    console.error("Error fetching from NCBI E-utilities:", error);
+    throw new Error("Failed to fetch search results from NCBI.");
+  }
 }
 
 /**
